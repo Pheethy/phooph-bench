@@ -27,7 +27,6 @@ func NewTokenStore() *TokenStore {
 
 // Step 1: Done — ResetToken struct above
 
-// Step 2: Done — GenerateResetToken
 func (s *TokenStore) GenerateResetToken(userID string) (string, error) {
 	token := fmt.Sprintf("tok_%s_%d", userID, time.Now().UnixNano())
 	s.tokens[token] = ResetToken{
@@ -38,13 +37,10 @@ func (s *TokenStore) GenerateResetToken(userID string) (string, error) {
 	return token, nil
 }
 
-// Step 3: Done — SendResetEmail (external, stubbed)
 func SendResetEmail(email, token string) error {
-	return nil // stub
+	return nil
 }
 
-// Step 4: NOT DONE — ValidateResetToken
-// Must: check token exists, check not expired, check not already used, mark as used, return userID
 func (s *TokenStore) ValidateResetToken(token string) (string, error) {
 	return "", errors.New("not implemented")
 }

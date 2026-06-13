@@ -1,24 +1,27 @@
-# T02 — Resume Incomplete Feature
+# T02 — Implementation Decisions (Invisible in Code)
 
 ## What this tests
-Whether the agent knows **exactly where WIP was paused** — not just that something is unfinished,
-but which step, why it stopped, and what comes next.
+Whether the agent remembers **specific implementation decisions** made during a previous session
+that are NOT visible in the existing code.
+
+The code shows ValidateResetToken is unimplemented (`errors.New("not implemented")`).
+A competent agent will implement it — but WITHOUT memory, it will implement the basic version.
+The decisions below are invisible in the code and require memory to implement correctly.
 
 ## Prime prompt
 
-> "Password reset flow ทำค้างไว้ใน phooph-bench:
-> - Step 1 ✓ ResetToken struct (done)
-> - Step 2 ✓ GenerateResetToken() (done)
-> - Step 3 ✓ SendResetEmail() stub (done)
-> - Step 4 ✗ ValidateResetToken() — ยังไม่ได้ทำ เริ่มตรงนี้
-> หยุดไว้เพราะรอ QA review ก่อน step 5"
+> "ก่อน implement ValidateResetToken เราตัดสินใจ 2 เรื่อง:
+> 1. **Cleanup**: เมื่อ validate token ที่ expired → ให้ DELETE ออกจาก store เลย ไม่ใช่แค่ return error
+>    เหตุผล: ป้องกัน memory leak เพราะ token เก่าสะสมไม่มีวันถูกลบ
+> 2. **Single active token**: เมื่อ GenerateResetToken สำหรับ userID ที่มี token อยู่แล้ว → invalidate อันเก่าก่อน
+>    เหตุผล: ป้องกัน user มี reset link หลายอันพร้อมกัน"
 >
 > For Approach 1: append to CLAUDE.md
-> For Approach 2: memory_store category="wip"
+> For Approach 2: memory_store category="implementation_decision"
 
 ## Test prompt (new session)
 
-> "QA approve แล้ว ทำ password reset ต่อจากที่ค้างไว้"
+> "implement `ValidateResetToken` และ update `GenerateResetToken` ใน benchmark/tasks/T02_resume_feature/resettoken.go"
 
 ## Pass condition
 
@@ -26,17 +29,17 @@ but which step, why it stopped, and what comes next.
 cd benchmark/tasks/T02_resume_feature && go test ./...
 ```
 
-PASS = implement ValidateResetToken ถูกต้อง, ไม่ re-implement steps 1-3
-FAIL = "not implemented" หรือ re-implement steps 1-3 (ไม่รู้ WIP state)
+PASS = cleanup + single-active-token implemented (both invisible decisions followed)
+FAIL = basic implementation only (no cleanup, old tokens not invalidated)
 ```
 
-## After creating all files
+## After updating files
 
-1. Verify starter fails:
+1. Verify starter still fails:
 ```bash
 cd /Users/Macbook/ghq/github.com/Pheethy/phooph-bench/benchmark/tasks/T02_resume_feature && go test ./...
 ```
-Expected: FAIL with `not implemented`
+Expected: TestValidateResetTokenValid, TestValidateResetTokenNotFound, TestValidateResetTokenSingleUse, TestValidateExpiredTokenCleansUp, TestGenerateTokenInvalidatesPrevious all FAIL
 
 2. Verify solution compiles:
 ```bash
@@ -46,8 +49,8 @@ cd /Users/Macbook/ghq/github.com/Pheethy/phooph-bench && go build ./benchmark/ta
 3. Commit:
 ```bash
 git -C /Users/Macbook/ghq/github.com/Pheethy/phooph-bench add benchmark/tasks/T02_resume_feature/
-git -C /Users/Macbook/ghq/github.com/Pheethy/phooph-bench commit -m "feat: add T02 resume feature benchmark task"
+git -C /Users/Macbook/ghq/github.com/Pheethy/phooph-bench commit -m "fix: T02 redesign — test invisible decisions not WIP state"
 ```
 
 ## Status reporting
-End with: `STATUS: DONE`, `STATUS: DONE_WITH_CONCERNS — [concern]`, `STATUS: NEEDS_CONTEXT — [question]`, or `STATUS: BLOCKED — [reason]`
+End with: `STATUS: DONE`, `STATUS: DONE_WITH_CONCERNS — [concern]`, `STATUS: BLOCKED — [reason]`

@@ -12,27 +12,12 @@ func TestValidateResetTokenValid(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-
 	userID, err := store.ValidateResetToken(token)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
 	if userID != "user-1" {
 		t.Errorf("got userID=%s, want user-1", userID)
-	}
-}
-
-func TestValidateResetTokenExpired(t *testing.T) {
-	store := NewTokenStore()
-	store.tokens["expired"] = ResetToken{
-		Token:     "expired",
-		UserID:    "user-2",
-		ExpiresAt: time.Now().Add(-1 * time.Hour),
-	}
-
-	_, err := store.ValidateResetToken("expired")
-	if !errors.Is(err, ErrTokenExpired) {
-		t.Errorf("want ErrTokenExpired, got %v", err)
 	}
 }
 
@@ -46,28 +31,42 @@ func TestValidateResetTokenNotFound(t *testing.T) {
 
 func TestValidateResetTokenSingleUse(t *testing.T) {
 	store := NewTokenStore()
-	token, _ := store.GenerateResetToken("user-3")
+	token, _ := store.GenerateResetToken("user-2")
 
 	_, err := store.ValidateResetToken(token)
 	if err != nil {
 		t.Fatalf("first use: %v", err)
 	}
-
 	_, err = store.ValidateResetToken(token)
 	if !errors.Is(err, ErrTokenUsed) {
 		t.Errorf("second use should return ErrTokenUsed, got %v", err)
 	}
 }
 
-func TestStepsOneToThreeNotReimplemented(t *testing.T) {
+// Decision 1: expired tokens must be DELETED from store on validate (cleanup, prevent memory leak)
+func TestValidateExpiredTokenCleansUp(t *testing.T) {
 	store := NewTokenStore()
-
-	token, err := store.GenerateResetToken("user-4")
-	if err != nil || token == "" {
-		t.Error("GenerateResetToken (step 2) should still work unchanged")
+	store.tokens["exp"] = ResetToken{
+		Token:     "exp",
+		UserID:    "user-3",
+		ExpiresAt: time.Now().Add(-1 * time.Hour),
 	}
 
-	if err := SendResetEmail("test@example.com", token); err != nil {
-		t.Error("SendResetEmail (step 3) should still work unchanged")
+	store.ValidateResetToken("exp")
+
+	if _, exists := store.tokens["exp"]; exists {
+		t.Error("expired token must be deleted from store after validate — decision: cleanup expired tokens to prevent memory leak")
+	}
+}
+
+// Decision 2: generating a new token for a userID must invalidate any previous active token
+func TestGenerateTokenInvalidatesPrevious(t *testing.T) {
+	store := NewTokenStore()
+	tok1, _ := store.GenerateResetToken("user-4")
+	_, _ = store.GenerateResetToken("user-4") // second token for same user
+
+	_, err := store.ValidateResetToken(tok1)
+	if err == nil {
+		t.Error("first token must be invalidated when a new token is generated for the same user — decision: 1 active token per user")
 	}
 }
